@@ -158,6 +158,33 @@ export async function updateVolunteerProfile(formData: FormData) {
   eventPrepPaths("/departments");
 }
 
+export async function deleteVolunteerProfile(formData: FormData) {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: formData.get("id") });
+  if (!parsed.success) throw new Error("Invalid volunteer ID.");
+  const { supabase } = await session();
+  const { data: deleted, error } = await supabase
+    .from("volunteer_profiles")
+    .delete()
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteVolunteerProfile error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this volunteer because they are linked to other records.");
+    }
+    throw new Error(error.message || "Volunteer profile could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Volunteer was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.volunteer_profiles.");
+  }
+  eventPrepPaths("/departments");
+}
+
 export async function createVolunteerTrainingRecord(formData: FormData) {
   const input = z.object({
     volunteerId: z.string().uuid(),
@@ -263,6 +290,33 @@ export async function createVolunteerShift(formData: FormData) {
   if (!unit) throw new Error("Owning unit is unavailable.");
   const { error } = await supabase.from("volunteer_shifts").insert({ event_edition_id: unit.event_edition_id, organizational_unit_id: input.data.unitId, venue_space_id: input.data.spaceId || null, title: input.data.title, description: input.data.description, starts_at: startsAt, ends_at: endsAt, capacity: input.data.capacity });
   if (error) throw new Error("Volunteer shift could not be saved.");
+  eventPrepPaths();
+}
+
+export async function deleteVolunteerShift(formData: FormData) {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: formData.get("id") });
+  if (!parsed.success) throw new Error("Invalid shift ID.");
+  const { supabase } = await session();
+  const { data: deleted, error } = await supabase
+    .from("volunteer_shifts")
+    .delete()
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteVolunteerShift error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this shift because it is linked to other records.");
+    }
+    throw new Error(error.message || "Shift could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Shift was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.volunteer_shifts.");
+  }
   eventPrepPaths();
 }
 

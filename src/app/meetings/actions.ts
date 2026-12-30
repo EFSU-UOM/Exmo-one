@@ -67,6 +67,39 @@ export async function createMeeting(formData: FormData) {
   redirect(meetingPath(meeting.id));
 }
 
+export async function deleteMeeting(formData: FormData) {
+  const parsed = z.object({
+    meetingId: z.string().uuid(),
+  }).safeParse({
+    meetingId: formData.get("meetingId"),
+  });
+  if (!parsed.success) {
+    throw new Error("Invalid meeting ID.");
+  }
+
+  const { supabase } = await getMeetingClient();
+  const { data, error } = await supabase
+    .from("committee_meetings")
+    .delete()
+    .eq("id", parsed.data.meetingId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    if (error.code === "42501") {
+      throw new Error("You do not have permission to delete this meeting. Check that you manage this committee.");
+    }
+    throw new Error(error.message || "Meeting could not be deleted.");
+  }
+  if (!data) {
+    throw new Error("Meeting not found or you do not have permission to delete it.");
+  }
+
+  revalidatePath("/meetings");
+  revalidatePath("/");
+  redirect("/meetings");
+}
+
 export async function updateMeetingDetails(formData: FormData) {
   const parsed = z.object({
     meetingId: z.string().uuid(),
@@ -214,4 +247,139 @@ export async function addMeetingDriveLink(formData: FormData) {
   });
   if (error) throw new Error("Google Drive link could not be saved.");
   revalidatePath(meetingPath(parsed.data.meetingId));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Server-side 5-by-5 Pagination & Search Action                              */
+/* -------------------------------------------------------------------------- */
+
+const MEETINGS_PAGE_SIZE = 5;
+
+type MeetingAuditRecord = {
+  meeting_id: string;
+  organizational_unit_id: string;
+  unit_name: string;
+  unit_type: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  updated_by: string | null;
+  updated_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MeetingListItemDTO = {
+  id: string;
+  title: string;
+  meeting_type: string;
+  meeting_at: string;
+  meeting_timezone: string;
+  location: string;
+  summary: string;
+  organizational_unit_id: string;
+  unit_name: string;
+  created_by_name: string | null;
+  updated_by: string | null;
+  updated_by_name: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  google_calendar_event_url: string | null;
+  open_action_count: number;
+  done_action_count: number;
+};
+
+export async function fetchMeetingsPage(params: {
+  page: number;
+  query: string;
+  unitId?: string;
+  meetingType?: string;
+  period?: "all" | "upcoming" | "past";
+}): Promise<{
+  rows: MeetingListItemDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const page = Math.max(1, Math.floor(params.page || 1));
+  const term = (params.query || "").trim().replaceAll(",", " ");
+  const unitId = params.unitId && params.unitId !== "all" ? params.unitId : null;
+  const meetingType = params.meetingType && params.meetingType !== "all" ? params.meetingType : null;
+  const period = params.period ?? "all";
+  const nowIso = new Date().toISOString();
+
+  const { supabase } = await getMeetingClient();
+
+  let dbQuery = supabase
+    .from("committee_meetings")
+    .select("id,title,meeting_type,meeting_at,meeting_timezone,location,summary,organizational_unit_id", { count: "exact" });
+
+  if (unitId) dbQuery = dbQuery.eq("organizational_unit_id", unitId);
+  if (meetingType) dbQuery = dbQuery.eq("meeting_type", meetingType);
+  if (period === "upcoming") dbQuery = dbQuery.gte("meeting_at", nowIso);
+  if (period === "past") dbQuery = dbQuery.lt("meeting_at", nowIso);
+  if (term) {
+    dbQuery = dbQuery.or(`title.ilike.%${term}%,summary.ilike.%${term}%,location.ilike.%${term}%,meeting_type.ilike.%${term}%`);
+  }
+
+  dbQuery = dbQuery
+    .order("meeting_at", { ascending: period === "upcoming" })
+    .order("id", { ascending: false });
+
+  const from = (page - 1) * MEETINGS_PAGE_SIZE;
+  const to = from + MEETINGS_PAGE_SIZE - 1;
+  const { data: baseMeetings, count, error } = await dbQuery.range(from, to);
+
+  if (error) {
+    throw new Error("Could not load meeting reports.");
+  }
+
+  const fetched = baseMeetings ?? [];
+  const meetingIds = fetched.map((m) => m.id);
+  const unitIds = [...new Set(fetched.map((m) => m.organizational_unit_id))];
+
+  const [calendarLinkResult, auditResult, actionResult, unitResult] = meetingIds.length
+    ? await Promise.all([
+        supabase.from("committee_meetings").select("id,google_calendar_event_url").in("id", meetingIds),
+        supabase.rpc("get_committee_meeting_audit", { meeting_ids: meetingIds }),
+        supabase.from("meeting_action_items").select("meeting_id,status").in("meeting_id", meetingIds),
+        supabase.from("organizational_units").select("id,name").in("id", unitIds),
+      ])
+    : [
+        { data: [], error: null },
+        { data: [], error: null },
+        { data: [], error: null },
+        { data: [], error: null },
+      ];
+
+  const calendarLinks = new Map((calendarLinkResult.data ?? []).map((m) => [m.id, m.google_calendar_event_url]));
+  const auditByMeetingId = new Map(((auditResult.data ?? []) as MeetingAuditRecord[]).map((r) => [r.meeting_id, r]));
+  const unitNameById = new Map((unitResult.data ?? []).map((u) => [u.id, u.name]));
+  const actionCounts = new Map<string, { open: number; done: number }>();
+
+  for (const action of actionResult.data ?? []) {
+    const counts = actionCounts.get(action.meeting_id) ?? { open: 0, done: 0 };
+    if (action.status === "done") counts.done += 1;
+    else counts.open += 1;
+    actionCounts.set(action.meeting_id, counts);
+  }
+
+  const rows: MeetingListItemDTO[] = fetched.map((meeting) => ({
+    ...meeting,
+    unit_name: auditByMeetingId.get(meeting.id)?.unit_name ?? unitNameById.get(meeting.organizational_unit_id) ?? "Committee",
+    created_by_name: auditByMeetingId.get(meeting.id)?.created_by_name ?? null,
+    updated_by: auditByMeetingId.get(meeting.id)?.updated_by ?? null,
+    updated_by_name: auditByMeetingId.get(meeting.id)?.updated_by_name ?? null,
+    created_at: auditByMeetingId.get(meeting.id)?.created_at ?? null,
+    updated_at: auditByMeetingId.get(meeting.id)?.updated_at ?? null,
+    google_calendar_event_url: calendarLinks.get(meeting.id) ?? null,
+    open_action_count: actionCounts.get(meeting.id)?.open ?? 0,
+    done_action_count: actionCounts.get(meeting.id)?.done ?? 0,
+  }));
+
+  return {
+    rows,
+    total: count ?? rows.length,
+    page,
+    pageSize: MEETINGS_PAGE_SIZE,
+  };
 }

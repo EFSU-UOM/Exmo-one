@@ -1,10 +1,11 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleDashed, ExternalLink, MapPin } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { asRows } from "@/lib/supabase/relations";
 import { MeetingSummaryContent } from "../meeting-summary-content";
 import { MeetingSummaryReader } from "../meeting-summary-reader";
+import { DeleteMeetingButton } from "./delete-meeting-button";
 import { addDiscussionItem, addMeetingActionItem, addMeetingDriveLink, updateMeetingActionStatus, updateMeetingCalendarLink, updateMeetingDetails, updateMeetingSummary } from "../actions";
 
 export const instant = false;
@@ -82,16 +83,21 @@ export default async function MeetingReportPage({ params }: PageProps<"/meetings
 
   return <main className="min-h-screen bg-[#f5f7f8] px-5 py-8 sm:px-8"><div className="mx-auto max-w-7xl">
     <Link href="/meetings" className="inline-flex items-center gap-1 text-sm text-teal-800"><ArrowLeft size={15}/> Meetings &amp; reports</Link>
-    <header className="mt-4 rounded-xl border border-slate-200 bg-white p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div>
-      <p className="text-sm text-slate-500">{meetingAudit?.unit_name ?? unitResult.data?.name ?? "Committee"} | {(meetingAudit?.unit_type ?? unitResult.data?.unit_type)?.replaceAll("_", " ") ?? "unit"}</p>
-      <h1 className="mt-1 text-2xl font-semibold">{meeting.title}</h1>
-      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={14}/>{new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short", timeZone: meeting.meeting_timezone }).format(new Date(meeting.meeting_at))}</span>
-        {meeting.location && <span className="inline-flex items-center gap-1"><MapPin size={14}/>{meeting.location}</span>}<span className="capitalize">{meeting.meeting_type} meeting</span>{meeting.google_calendar_event_url&&<a href={meeting.google_calendar_event_url} target="_blank" rel="noreferrer" className="font-medium text-teal-800">Open Google Calendar event</a>}</p>
-      <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
-        <p><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Created by</span><span className="mt-1 block font-medium text-slate-800">{meetingAudit?.created_by_name ?? "Member name unavailable"}</span><span className="mt-0.5 block text-slate-500">{createdAtLabel}</span></p>
-        <p><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Last edited by</span><span className="mt-1 block font-medium text-slate-800">{editorName}</span><span className="mt-0.5 block text-slate-500">{updatedAtLabel}</span></p>
+    <header className="mt-4 rounded-xl border border-slate-200 bg-white p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm text-slate-500">{meetingAudit?.unit_name ?? unitResult.data?.name ?? "Committee"} | {(meetingAudit?.unit_type ?? unitResult.data?.unit_type)?.replaceAll("_", " ") ?? "unit"}</p>
+          <h1 className="mt-1 text-2xl font-semibold">{meeting.title}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={14}/>{new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short", timeZone: meeting.meeting_timezone }).format(new Date(meeting.meeting_at))}</span>
+            {meeting.location && <span className="inline-flex items-center gap-1"><MapPin size={14}/>{meeting.location}</span>}<span className="capitalize">{meeting.meeting_type} meeting</span>{meeting.google_calendar_event_url&&<a href={meeting.google_calendar_event_url} target="_blank" rel="noreferrer" className="font-medium text-teal-800">Open Google Calendar event</a>}</p>
+          <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2">
+            <p><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Created by</span><span className="mt-1 block font-medium text-slate-800">{meetingAudit?.created_by_name ?? "Member name unavailable"}</span><span className="mt-0.5 block text-slate-500">{createdAtLabel}</span></p>
+            <p><span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">Last edited by</span><span className="mt-1 block font-medium text-slate-800">{editorName}</span><span className="mt-0.5 block text-slate-500">{updatedAtLabel}</span></p>
+          </div>
+        </div>
+        {canManage && <DeleteMeetingButton meetingId={id} meetingTitle={meeting.title} />}
       </div>
-    </div></div></header>
+    </header>
 
     <section aria-labelledby="meeting-summary-heading" className="mt-5 rounded-2xl border border-teal-100 bg-white p-8 shadow-sm sm:p-10">
       <div className="flex flex-wrap items-start justify-between gap-3">

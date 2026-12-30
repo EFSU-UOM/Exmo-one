@@ -52,6 +52,54 @@ export async function createTask(formData: FormData) {
   refreshTaskViews();
 }
 
+export async function deleteTask(formData: FormData) {
+  const taskId = z.string().uuid().safeParse(formData.get("taskId"));
+  if (!taskId.success) throw new Error("Invalid task ID.");
+
+  const supabase = await createClient();
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Sign in is required.");
+
+  const { data: task, error: lookupError } = await supabase
+    .from("tasks")
+    .select("id,created_by")
+    .eq("id", taskId.data)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error("deleteTask lookup error:", lookupError);
+    throw new Error(lookupError.message || "Could not verify task ownership.");
+  }
+  if (!task || task.created_by !== user.id) {
+    throw new Error("Only the person who created this task can delete it.");
+  }
+
+  const { data: deleted, error } = await supabase
+    .from("tasks")
+    .delete()
+    .eq("id", task.id)
+    .eq("created_by", user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteTask error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this task because it is linked to other records.");
+    }
+    throw new Error(error.message || "Task could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Task was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.tasks.");
+  }
+
+  refreshTaskViews();
+}
+
 export async function completeTask(formData: FormData) {
   const taskId = z.string().uuid().safeParse(formData.get("taskId"));
   if (!taskId.success) throw new Error("Invalid task.");

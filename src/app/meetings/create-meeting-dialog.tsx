@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, X } from "lucide-react";
 import { createMeeting } from "./actions";
 import { BrowserTimezoneFields } from "./browser-timezone-fields";
+import { SubmitButton } from "@/components/submit-button";
 
 type UnitOption = { id: string; name: string; unit_type: string };
 
@@ -40,7 +41,10 @@ export function CreateMeetingDialog({ units, calendarLinksReady }: { units: Unit
             <label className="block text-sm font-medium text-slate-700">Meeting summary <span className="font-normal text-teal-800">Main report content</span><textarea name="summary" maxLength={12000} rows={8} placeholder={'Summarize the key discussion and outcomes.\n\nUse ## headings and - bullets to organize longer summaries.'} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm leading-6 focus:border-teal-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-100"/><span className="mt-1.5 block text-xs font-normal leading-5 text-slate-500">Separate ideas into short paragraphs. Use ## headings and - bullets for clear sections.</span></label>
             <label className="block text-sm font-medium text-slate-700">Location or call link <span className="font-normal text-slate-400">Optional</span><input name="location" maxLength={240} placeholder="Room or meeting link" className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm"/></label>
             {calendarLinksReady && <label className="block text-sm font-medium text-slate-700">Google Calendar event URL <span className="font-normal text-slate-400">Optional</span><input name="calendarEventUrl" type="url" maxLength={2000} placeholder="Paste an EXMO Calendar event link" className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 text-sm"/><span className="mt-1 block text-xs font-normal text-slate-500">Leave blank if this meeting has no EXMO Calendar event.</span></label>}
-            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700">Cancel</button><button className="h-10 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064]">Create report</button></div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700">Cancel</button>
+              <SubmitButton pendingText="Creating report…" className="h-10 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064] disabled:opacity-50">Create Report</SubmitButton>
+            </div>
           </form>
         </div>
       </div>
