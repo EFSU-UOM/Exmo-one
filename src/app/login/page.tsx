@@ -1,5 +1,5 @@
 import { signIn } from "./actions";
-
+import { SubmitButton } from "@/components/submit-button";
 export const instant = false;
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -20,8 +20,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <form action={signIn} className="mt-6 space-y-4">
           <label className="block text-sm font-medium text-slate-700">University email<input required name="email" type="email" autoComplete="email" className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100" /></label>
           <label className="block text-sm font-medium text-slate-700">Password<input required name="password" type="password" autoComplete="current-password" className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 px-3 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100" /></label>
-          <button className="h-11 w-full rounded-lg bg-[#0c3544] font-medium text-white hover:bg-[#155064]">Sign in</button>
-        </form>
+          <SubmitButton pendingText="Signing in..." className="h-11 w-full rounded-lg bg-[#0c3544] font-medium text-white hover:bg-[#155064]">Sign In</SubmitButton>
+          </form>
         <p className="mt-6 text-xs leading-5 text-slate-500">Accounts are provisioned by an authorized administrator. Self-registration is disabled.</p>
       </section>
     </main>

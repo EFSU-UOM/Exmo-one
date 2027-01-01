@@ -67,6 +67,38 @@ export async function updateCoordinationRequestStatus(formData: FormData) {
   revalidatePath("/notifications");
 }
 
+export async function deleteCoordinationRequest(formData: FormData) {
+  const parsed = z.object({ requestId: z.string().uuid() }).safeParse({ requestId: formData.get("requestId") });
+  if (!parsed.success) throw new Error("Invalid request ID.");
+  const { supabase } = await session();
+
+  const { data: deleted, error } = await supabase
+    .from("coordination_requests")
+    .delete()
+    .eq("id", parsed.data.requestId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteCoordinationRequest error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this request because it is linked to other records.");
+    }
+    throw new Error(error.message || "Request could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Request was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.coordination_requests.");
+  }
+
+  revalidatePath("/requests");
+  revalidatePath("/departments");
+  revalidatePath("/projects");
+  revalidatePath("/notifications");
+}
+
 export async function addRequestComment(formData: FormData) {
   const input = z.object({ requestId: z.string().uuid(), body: z.string().trim().min(1).max(5000) })
     .safeParse({ requestId: formData.get("requestId"), body: formData.get("body") });
@@ -75,6 +107,40 @@ export async function addRequestComment(formData: FormData) {
   const { error } = await supabase.from("request_comments").insert({ request_id: input.data.requestId, author_id: user.id, body: input.data.body });
   if (error) throw new Error("Comment could not be added.");
   revalidatePath(`/requests/${input.data.requestId}`);
+}
+
+export async function deleteRequestComment(formData: FormData) {
+  const parsed = z.object({
+    commentId: z.string().uuid(),
+    requestId: z.string().uuid(),
+  }).safeParse({
+    commentId: formData.get("commentId"),
+    requestId: formData.get("requestId"),
+  });
+  if (!parsed.success) throw new Error("Invalid comment ID.");
+  const { supabase, user } = await session();
+
+  const { data: deleted, error } = await supabase
+    .from("request_comments")
+    .delete()
+    .eq("id", parsed.data.commentId)
+    .eq("request_id", parsed.data.requestId)
+    .eq("author_id", user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteRequestComment error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    throw new Error(error.message || "Comment could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Comment was not deleted. You can only delete your own comments.");
+  }
+
+  revalidatePath(`/requests/${parsed.data.requestId}`);
 }
 
 export async function assignRequestApprover(formData: FormData) {
@@ -140,6 +206,37 @@ export async function updateRiskIssueStatus(formData: FormData) {
   if (error || !saved) throw new Error("Risk status could not be updated.");
   revalidatePath("/risks");
   revalidatePath("/departments");
+}
+
+export async function deleteRiskIssue(formData: FormData) {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: formData.get("id") });
+  if (!parsed.success) throw new Error("Invalid risk or issue ID.");
+  const { supabase } = await session();
+
+  const { data: deleted, error } = await supabase
+    .from("risks_and_issues")
+    .delete()
+    .eq("id", parsed.data.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteRiskIssue error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this record because it is linked to other records.");
+    }
+    throw new Error(error.message || "Risk or issue could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Record was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.risks_and_issues.");
+  }
+
+  revalidatePath("/risks");
+  revalidatePath("/departments");
+  revalidatePath("/");
 }
 
 type DraftSaveResult = { ok: true; id: string } | { ok: false; message: string; existingId?: string };
@@ -240,4 +337,49 @@ export async function reviewWeeklyReport(formData: FormData) {
   revalidatePath("/reports");
   revalidatePath(`/reports/${input.data.id}`);
   revalidatePath("/departments");
+}
+
+export async function deleteWeeklyReport(formData: FormData) {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: formData.get("id") });
+  if (!parsed.success) throw new Error("Invalid report ID.");
+  const { supabase } = await session();
+
+  const { data: report } = await supabase
+    .from("weekly_reports")
+    .select("id,status")
+    .eq("id", parsed.data.id)
+    .maybeSingle();
+
+  if (!report) {
+    throw new Error("Report not found or you do not have access to it.");
+  }
+  if (!["draft", "submitted"].includes(report.status)) {
+    throw new Error("Only draft or submitted reports can be deleted.");
+  }
+
+  const { data: deleted, error } = await supabase
+    .from("weekly_reports")
+    .delete()
+    .eq("id", parsed.data.id)
+    .in("status", ["draft", "submitted"])
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("deleteWeeklyReport error:", error);
+    if (error.code === "42501") {
+      throw new Error("Permission denied. Run the DELETE RLS policy SQL in Supabase.");
+    }
+    if (error.code === "23503") {
+      throw new Error("Cannot delete this report because it is linked to other records.");
+    }
+    throw new Error(error.message || "Report could not be deleted.");
+  }
+  if (!deleted) {
+    throw new Error("Report was not deleted. Check the DELETE RLS policy and GRANT DELETE on public.weekly_reports.");
+  }
+
+  revalidatePath("/reports");
+  revalidatePath("/departments");
+  revalidatePath("/projects");
 }

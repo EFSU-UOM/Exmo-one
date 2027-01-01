@@ -3,9 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleDashed, FileBarChart2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { asRows } from "@/lib/supabase/relations";
+import { SubmitButton } from "@/components/submit-button";
 import { MeetingSummaryContent } from "@/app/meetings/meeting-summary-content";
 import { MeetingSummaryReader } from "@/app/meetings/meeting-summary-reader";
 import { reviewWeeklyReport, submitWeeklyReport, updateWeeklyReportDraft } from "@/app/coordination/actions";
+import { DeleteReportButton } from "./delete-report-button";
 
 export const instant = false;
 
@@ -54,6 +56,7 @@ export default async function WeeklyReportDetailPage({ params }: { params: Promi
   const canReview = canReviewAll || reportReviewerUnitIds.has(report.organizational_unit_id);
   const isAuthor = membershipIds.has(report.submitted_by_membership_id);
   const canEditDraft = report.status === "draft" && (isAuthor || canReview);
+  const canDelete = (report.status === "draft" || report.status === "submitted") && (isAuthor || canReview);
   const unitName = unitResult.data?.name ?? "Committee unit";
   const reportPeriod = `${formatPeriodDate(report.period_start)} – ${formatPeriodDate(report.period_end)}`;
   const updatedAt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" })
@@ -62,14 +65,17 @@ export default async function WeeklyReportDetailPage({ params }: { params: Promi
   return <main className="min-h-screen bg-[#f5f7f8] px-5 py-8 sm:px-8">
     <div className="mx-auto max-w-7xl">
       <Link href="/reports" className="inline-flex items-center gap-1 text-sm text-teal-800"><ArrowLeft size={15}/> Weekly reports</Link>
-      <header className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-        <p className="text-sm text-slate-500">{unitName} · {unitResult.data?.unit_type?.replaceAll("_", " ") ?? "committee"}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-950">Weekly report</h1>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
-          <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{reportPeriod}</span>
-          <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${report.status === "reviewed" ? "bg-teal-50 text-teal-900" : report.status === "submitted" ? "bg-sky-50 text-sky-900" : "bg-slate-100 text-slate-700"}`}>{report.status}</span>
-          <span className="text-xs text-slate-500">Updated {updatedAt}</span>
+      <header className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+        <div>
+          <p className="text-sm text-slate-500">{unitName} · {unitResult.data?.unit_type?.replaceAll("_", " ") ?? "committee"}</p>
+          <h1 className="mt-1 text-2xl font-semibold text-slate-950">Weekly report</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
+            <span className="inline-flex items-center gap-1.5"><CalendarDays size={15}/>{reportPeriod}</span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${report.status === "reviewed" ? "bg-teal-50 text-teal-900" : report.status === "submitted" ? "bg-sky-50 text-sky-900" : "bg-slate-100 text-slate-700"}`}>{report.status}</span>
+            <span className="text-xs text-slate-500">Updated {updatedAt}</span>
+          </div>
         </div>
+        {canDelete && <DeleteReportButton reportId={report.id} reportPeriod={reportPeriod} status={report.status} />}
       </header>
 
       <section aria-labelledby="weekly-report-summary-heading" className="mt-5 rounded-2xl border border-teal-100 bg-white p-8 shadow-sm sm:p-10">
@@ -96,10 +102,10 @@ export default async function WeeklyReportDetailPage({ params }: { params: Promi
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <p className="text-xs text-slate-500">A submitted report keeps this summary and its metric snapshot as the official weekly record.</p>
-            <button className="h-10 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064]">Save draft</button>
+            <SubmitButton pendingText="Saving…" className="h-10 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064] disabled:opacity-50">Save draft</SubmitButton>
           </div>
         </form> : report.summary.trim() ? <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50/80 px-7 py-8 sm:px-10 sm:py-10"><MeetingSummaryContent summary={report.summary}/></div> : <p className="mt-5 rounded-xl bg-slate-50 px-5 py-6 text-lg leading-8 text-slate-500">No executive summary has been added yet.</p>}
-        {isAuthor && report.status === "draft" && <form action={submitWeeklyReport} className="mt-5 border-t border-slate-100 pt-4"><input type="hidden" name="id" value={report.id}/><button className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064]"><FileBarChart2 size={15}/>Submit report and capture metrics</button></form>}
+        {isAuthor && report.status === "draft" && <form action={submitWeeklyReport} className="mt-5 border-t border-slate-100 pt-4"><input type="hidden" name="id" value={report.id}/><SubmitButton pendingText="Submitting…" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0c3544] px-5 text-sm font-medium text-white hover:bg-[#155064] disabled:opacity-50"><span className="inline-flex items-center gap-2 whitespace-nowrap"><FileBarChart2 size={15}/>Submit report and capture metrics</span></SubmitButton></form>}
       </section>
 
       {report.status !== "draft" && <section className="mt-5 grid gap-4 lg:grid-cols-2">
@@ -114,7 +120,7 @@ export default async function WeeklyReportDetailPage({ params }: { params: Promi
         {report.submitted_at && <p className="mt-2 text-sm text-slate-600">Submitted {new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.submitted_at))}</p>}
         {report.review_note && <div className="mt-3 rounded-lg bg-teal-50 p-4 text-sm leading-6 text-teal-950"><p className="text-xs font-semibold uppercase tracking-wide text-teal-900">Reviewer note</p><p className="mt-1 whitespace-pre-wrap">{report.review_note}</p>{report.reviewed_at && <p className="mt-2 text-xs text-teal-800">Reviewed {new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.reviewed_at))}</p>}</div>}
         {report.metric_snapshot && <details className="mt-4 rounded-lg bg-slate-50 px-4 py-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">System metrics captured at submission</summary><pre className="mt-3 overflow-auto text-xs leading-5 text-slate-600">{JSON.stringify(report.metric_snapshot, null, 2)}</pre></details>}
-        {report.status === "submitted" && canReview && <form action={reviewWeeklyReport} className="mt-4 flex flex-wrap gap-2"><input type="hidden" name="id" value={report.id}/><input name="note" maxLength={3000} placeholder="Review note (optional)" className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm"/><button className="h-10 rounded-lg bg-teal-800 px-4 text-sm font-medium text-white">Mark reviewed</button></form>}
+        {report.status === "submitted" && canReview && <form action={reviewWeeklyReport} className="mt-4 flex flex-wrap gap-2"><input type="hidden" name="id" value={report.id}/><input name="note" maxLength={3000} placeholder="Review note (optional)" className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm"/><SubmitButton pendingText="Marking reviewed…" className="h-10 rounded-lg bg-teal-800 px-4 text-sm font-medium text-white disabled:opacity-50">Mark reviewed</SubmitButton></form>}
         {report.status === "submitted" && !canReview && <p className="mt-3 text-xs text-slate-500">This report is submitted and awaiting review.</p>}
       </section>}
     </div>

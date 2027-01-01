@@ -4,6 +4,7 @@ import { committeeWork } from "@/lib/committee-work";
 import { workspaceDate } from "@/lib/workspace-date";
 import { WorkForm } from "@/components/work-form";
 import { TaskFields } from "./task-fields";
+import { DeleteTaskButton } from "./delete-task-button";
 import { completeTask, createTask, reviewTask, startTask, submitTaskForReview } from "./actions";
 
 export const instant = false;
@@ -12,7 +13,7 @@ export default async function TasksPage({searchParams}: PageProps<"/tasks">) {
   const {unit: selected} = await searchParams;
   const {supabase,user,eventId,units,managed,error} = await committeeWork();
   const unit = units.find(item=>item.id===selected)?.id;
-  let taskQuery = supabase.from("tasks").select("id,title,description,status,priority,due_on,owner_id,reviewer_id,organizational_unit_id,requires_review").eq("event_edition_id",eventId);
+  let taskQuery = supabase.from("tasks").select("id,title,description,status,priority,due_on,owner_id,created_by,reviewer_id,organizational_unit_id,requires_review").eq("event_edition_id",eventId);
   if (unit) taskQuery=taskQuery.eq("organizational_unit_id",unit);
   const [result, directory] = await Promise.all([
     taskQuery.order("due_on",{ascending:true,nullsFirst:false}).limit(500),
@@ -34,7 +35,18 @@ export default async function TasksPage({searchParams}: PageProps<"/tasks">) {
     <div className="mt-5 grid gap-3 sm:grid-cols-3">{[["Open",tasks.filter(t=>!finished(t.status)).length],["Overdue",tasks.filter(t=>!finished(t.status)&&t.due_on&&t.due_on<today).length],["Completed",tasks.filter(t=>t.status==="completed").length]].map(([label,value])=><div key={label} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></div>)}</div>
     <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">{unit?names.get(unit)??"Committee":"Task register"}</h2><form method="get" className="flex gap-2"><select name="unit" defaultValue={unit??""} aria-label="Filter by committee" className="rounded-lg border px-2 py-2 text-sm"><option value="">All visible committees</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select><button className="rounded-lg border px-3 text-sm">Filter</button></form></div>
     {tasks.length===0?<p className="py-12 text-center text-sm text-slate-500">No tasks in this view.</p>:<div className="mt-4 divide-y">{tasks.map(t=><article key={t.id} className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs text-teal-800">{names.get(t.organizational_unit_id)??"Committee"} · {t.priority} priority</p><h3 className="mt-1 font-semibold">{t.title}</h3></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs capitalize">{t.status.replaceAll("_"," ")}</span></div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-xs text-teal-800">{names.get(t.organizational_unit_id)??"Committee"} · {t.priority} priority</p>
+          <h3 className="mt-1 font-semibold">{t.title}</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs capitalize">{t.status.replaceAll("_"," ")}</span>
+          {t.created_by===user.id && (
+            <DeleteTaskButton taskId={t.id} taskTitle={t.title} />
+          )}
+        </div>
+      </div>
       {t.description&&<p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{t.description}</p>}
       <p className="mt-2 text-xs text-slate-600">Assigned to {t.owner_id===user.id?"you":personNames.get(t.owner_id)??"Committee member"}{t.due_on?` · Due ${t.due_on}`:""}{t.requires_review?` · Reviewer: ${t.reviewer_id===user.id?"you":personNames.get(t.reviewer_id)??"Committee member"}`:""}</p>
       <div className="mt-3 flex flex-wrap gap-3 text-sm font-medium text-teal-800">
